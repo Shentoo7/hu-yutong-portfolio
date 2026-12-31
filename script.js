@@ -15,6 +15,77 @@ document.querySelectorAll('figure figcaption a, .scroll-hint a').forEach((imageL
   }
   imageLink.remove();
 });
+const previewableImage = /\.(?:png|jpe?g|webp|gif|avif|svg)$/i;
+document.querySelectorAll('main figure img, main .scroll-preview img').forEach((image) => {
+  if (image.closest('a, button')) return;
+  const link = document.createElement('a');
+  link.href = image.currentSrc || image.src;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.setAttribute('aria-label', image.alt || '查看大图');
+  image.replaceWith(link);
+  link.append(image);
+});
+document.querySelectorAll('main a[href]').forEach((link) => {
+  const url = new URL(link.href);
+  if (!previewableImage.test(url.pathname)) return;
+  link.classList.add('image-preview-link');
+  link.setAttribute('aria-haspopup', 'dialog');
+});
+const imageViewer = document.createElement('dialog');
+imageViewer.className = 'image-viewer';
+imageViewer.setAttribute('aria-label', '图片查看器');
+imageViewer.innerHTML = '<div class="image-viewer-toolbar"><span class="image-viewer-caption"></span><div><button type="button" class="image-viewer-zoom" aria-pressed="false">原尺寸</button><a class="image-viewer-original" target="_blank" rel="noopener">打开原图 ↗</a><button type="button" class="image-viewer-close" aria-label="关闭图片">关闭 ×</button></div></div><div class="image-viewer-stage"><img alt="" decoding="async"></div><p class="image-viewer-hint">点击图片外的空白处，或按 Esc 关闭</p>';
+document.body.append(imageViewer);
+const viewerImage = imageViewer.querySelector('img');
+const viewerStage = imageViewer.querySelector('.image-viewer-stage');
+const viewerCaption = imageViewer.querySelector('.image-viewer-caption');
+const viewerZoom = imageViewer.querySelector('.image-viewer-zoom');
+let imageReturnFocus;
+let previousBodyOverflow;
+const openImageViewer = (link) => {
+  imageReturnFocus = link;
+  const image = link.querySelector('img');
+  viewerCaption.textContent = image?.alt || link.getAttribute('aria-label') || '图片预览';
+  viewerImage.alt = image?.alt || '图片预览';
+  viewerImage.src = link.href;
+  imageViewer.querySelector('.image-viewer-original').href = link.href;
+  viewerStage.classList.remove('is-zoomed');
+  viewerZoom.setAttribute('aria-pressed', 'false');
+  viewerZoom.textContent = '原尺寸';
+  if (!imageViewer.open) {
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    imageViewer.showModal();
+  }
+  viewerStage.scrollTop = 0;
+  viewerStage.scrollLeft = 0;
+};
+document.addEventListener('click', (event) => {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  const link = event.target.closest?.('a.image-preview-link');
+  if (!link || link.hasAttribute('download')) return;
+  if (typeof imageViewer.showModal !== 'function') return;
+  event.preventDefault();
+  openImageViewer(link);
+});
+imageViewer.querySelector('.image-viewer-close').addEventListener('click', () => imageViewer.close());
+imageViewer.addEventListener('click', (event) => {
+  if (!event.target.closest('img, button, a')) imageViewer.close();
+});
+viewerZoom.addEventListener('click', () => {
+  const zoomed = viewerStage.classList.toggle('is-zoomed');
+  viewerZoom.setAttribute('aria-pressed', String(zoomed));
+  viewerZoom.textContent = zoomed ? '适应屏幕' : '原尺寸';
+});
+viewerImage.addEventListener('error', () => {
+  viewerCaption.textContent = '图片暂时没加载出来，可以点击「打开原图」重试～';
+});
+imageViewer.addEventListener('close', () => {
+  document.body.style.overflow = previousBodyOverflow || '';
+  viewerImage.removeAttribute('src');
+  if (imageReturnFocus?.isConnected) imageReturnFocus.focus({ preventScroll: true });
+});
 const currentPage = location.pathname.split('/').pop() || 'index.html';
 const siteHeader = document.querySelector('.site-header');
 const headerBrand = siteHeader?.querySelector('.brand');
